@@ -31,14 +31,28 @@ game_init :: proc(game: ^Game) {
 	game.paddle_right.pos = {SCREEN_WIDTH - PADDLE_WIDTH + 1, f32(paddle_center)}
 
 	game.ball.radius = BALL_RADIUS
-	game.ball.pos = {SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2}
+	ball_reset(&game.ball)
 
 	game.score = {0, 0}
+	game.ball.direction_y = .BALL_DOWN
+	game.ball.direction_x = .BALL_RIGHT
 }
 
 Ball :: struct {
-	pos:    rl.Vector2,
-	radius: f32,
+	pos:         rl.Vector2,
+	radius:      f32,
+	direction_y: enum {
+		BALL_UP,
+		BALL_DOWN,
+	},
+	direction_x: enum {
+		BALL_LEFT,
+		BALL_RIGHT,
+	},
+}
+
+ball_reset :: proc(ball: ^Ball) {
+	ball.pos = {SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2}
 }
 
 Paddle :: struct {
@@ -66,7 +80,7 @@ game_draw_score :: proc(game: Game) {
 	score_left := strings.clone_to_cstring(fmt.tprint(game.score[0]))
 	rl.DrawText(score_left, SCREEN_WIDTH / 4, SCORE_POS_Y, SCORE_FONT_SIZE, rl.WHITE)
 
-	score_right := strings.clone_to_cstring(fmt.tprint(game.score[0]))
+	score_right := strings.clone_to_cstring(fmt.tprint(game.score[1]))
 	rl.DrawText(
 		score_right,
 		SCREEN_WIDTH - (SCREEN_WIDTH / 4),
@@ -109,6 +123,72 @@ game_handle_input :: proc(game: ^Game) {
 	}
 }
 
+
+game_handle_ball_update :: proc(game: ^Game) {
+	if game.ball.pos.y >= SCREEN_HEIGHT - game.ball.radius {
+		game.ball.direction_y = .BALL_UP
+	} else if game.ball.pos.y <= game.ball.radius {
+		game.ball.direction_y = .BALL_DOWN
+	}
+
+	if game.ball.direction_y == .BALL_UP {
+		game.ball.pos.y -= 5
+	} else if game.ball.direction_y == .BALL_DOWN {
+		game.ball.pos.y += 5
+	}
+
+	if game.ball.direction_x == .BALL_RIGHT {
+		game.ball.pos.x += 5
+	} else if game.ball.direction_x == .BALL_LEFT {
+		game.ball.pos.x -= 5
+	}
+
+	if game.ball.pos.x >= SCREEN_WIDTH - game.ball.radius {
+		game.score[0] += 1
+		ball_reset(&game.ball)
+	} else if game.ball.pos.x <= game.ball.radius {
+		game.score[1] += 1
+		ball_reset(&game.ball)
+	}
+
+}
+
+
+game_handle_ball_collision :: proc(game: ^Game) {
+	if game.ball.direction_x == .BALL_RIGHT {
+		rec := rl.Rectangle {
+			game.paddle_right.pos[0],
+			game.paddle_right.pos[1],
+			game.paddle_right.dimension[0],
+			game.paddle_right.dimension[1],
+		}
+		if rl.CheckCollisionCircleRec(game.ball.pos, game.ball.radius, rec) {
+			game.ball.direction_x = .BALL_LEFT
+		}
+
+	} else if game.ball.direction_x == .BALL_LEFT {
+		rec := rl.Rectangle {
+			game.paddle_left.pos[0],
+			game.paddle_left.pos[1],
+			game.paddle_left.dimension[0],
+			game.paddle_left.dimension[1],
+		}
+		if rl.CheckCollisionCircleRec(game.ball.pos, game.ball.radius, rec) {
+			game.ball.direction_x = .BALL_RIGHT
+		}
+
+	}
+
+}
+
+
+game_draw_debug_panel :: proc(game: Game) {
+	ball_text := strings.clone_to_cstring(
+		fmt.tprintf("Ball Pos X: %.2f Y:%.2f", game.ball.pos.x, game.ball.pos.y),
+	)
+	rl.DrawText(ball_text, 10, 10, 30, rl.GREEN)
+}
+
 main :: proc() {
 	game: Game
 	game_init(&game)
@@ -118,8 +198,11 @@ main :: proc() {
 
 
 	for !rl.WindowShouldClose() {
+		game_handle_ball_update(&game)
+		game_handle_ball_collision(&game)
 		game_handle_input(&game)
 		game_draw(game)
+		game_draw_debug_panel(game)
 	}
 
 }
