@@ -9,8 +9,10 @@ SCREEN_HEIGHT :: 1080
 
 PADDLE_HEIGHT :: 200
 PADDLE_WIDTH :: 10
+PADDLE_SPEED :: 500
 
 BALL_RADIUS :: 15
+BALL_SPEED :: 500
 
 SCORE_FONT_SIZE :: 60
 SCORE_POS_Y :: 10
@@ -100,31 +102,31 @@ game_draw :: proc(game: Game) {
 	rl.EndDrawing()
 }
 
-game_handle_input :: proc(game: ^Game) {
+game_handle_input :: proc(game: ^Game, dt: f32) {
 	if rl.IsKeyDown(.UP) {
-		new_pos := game.paddle_right.pos.y - 10
+		new_pos := game.paddle_right.pos.y - PADDLE_SPEED * dt
 		game.paddle_right.pos.y = max(0, new_pos)
 	}
 
 	if rl.IsKeyDown(.DOWN) {
-		new_pos := game.paddle_right.pos.y + 10
+		new_pos := game.paddle_right.pos.y + PADDLE_SPEED * dt
 		game.paddle_right.pos.y = min(SCREEN_HEIGHT - game.paddle_right.dimension[1], new_pos)
 	}
 
 
 	if rl.IsKeyDown(.W) {
-		new_pos := game.paddle_left.pos.y - 10
+		new_pos := game.paddle_left.pos.y - PADDLE_SPEED * dt
 		game.paddle_left.pos.y = max(0, new_pos)
 	}
 
 	if rl.IsKeyDown(.S) {
-		new_pos := game.paddle_left.pos.y + 10
+		new_pos := game.paddle_left.pos.y + PADDLE_SPEED * dt
 		game.paddle_left.pos.y = min(SCREEN_HEIGHT - game.paddle_left.dimension[1], new_pos)
 	}
 }
 
 
-game_handle_ball_update :: proc(game: ^Game) {
+game_handle_ball_update :: proc(game: ^Game, dt: f32) {
 	if game.ball.pos.y >= SCREEN_HEIGHT - game.ball.radius {
 		game.ball.direction_y = .BALL_UP
 	} else if game.ball.pos.y <= game.ball.radius {
@@ -132,15 +134,15 @@ game_handle_ball_update :: proc(game: ^Game) {
 	}
 
 	if game.ball.direction_y == .BALL_UP {
-		game.ball.pos.y -= 5
+		game.ball.pos.y -= BALL_SPEED * dt
 	} else if game.ball.direction_y == .BALL_DOWN {
-		game.ball.pos.y += 5
+		game.ball.pos.y += BALL_SPEED * dt
 	}
 
 	if game.ball.direction_x == .BALL_RIGHT {
-		game.ball.pos.x += 5
+		game.ball.pos.x += BALL_SPEED * dt
 	} else if game.ball.direction_x == .BALL_LEFT {
-		game.ball.pos.x -= 5
+		game.ball.pos.x -= BALL_SPEED * dt
 	}
 
 	if game.ball.pos.x >= SCREEN_WIDTH - game.ball.radius {
@@ -198,9 +200,10 @@ main :: proc() {
 
 
 	for !rl.WindowShouldClose() {
-		game_handle_ball_update(&game)
+		frame_time := rl.GetFrameTime()
+		game_handle_ball_update(&game, frame_time)
 		game_handle_ball_collision(&game)
-		game_handle_input(&game)
+		game_handle_input(&game, frame_time)
 		game_draw(game)
 		game_draw_debug_panel(game)
 	}
