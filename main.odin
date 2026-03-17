@@ -1,6 +1,7 @@
 package main
 
 import "core:fmt"
+import "core:mem"
 import "core:strings"
 import rl "vendor:raylib"
 
@@ -14,14 +15,28 @@ PADDLE_SPEED :: 500
 BALL_RADIUS :: 15
 BALL_SPEED :: 500
 
+TIMER_BOX_WIDTH :: 200
+TIMER_BOX_HEIGHT :: 100
+
 SCORE_FONT_SIZE :: 60
 SCORE_POS_Y :: 10
 
+MENU_TITLE_FONT_SIZE :: 80
+
 Game :: struct {
-	paddle_left:  Paddle,
-	paddle_right: Paddle,
-	ball:         Ball,
-	score:        [2]i32,
+	paddle_left:        Paddle,
+	paddle_right:       Paddle,
+	ball:               Ball,
+	score:              [2]i32,
+	state:              enum {
+		MENU,
+		START,
+		PLAYING,
+		COMPLETE,
+		RESET,
+	},
+	count_down_counter: i32,
+	current_time:       f32,
 }
 
 game_init :: proc(game: ^Game) {
@@ -38,6 +53,9 @@ game_init :: proc(game: ^Game) {
 	game.score = {0, 0}
 	game.ball.direction_y = .BALL_DOWN
 	game.ball.direction_x = .BALL_RIGHT
+	game.state = .PLAYING
+	game.count_down_counter = 0
+	game.current_time = 0
 }
 
 Ball :: struct {
@@ -65,7 +83,8 @@ Paddle :: struct {
 
 game_draw_board :: proc(game: Game) {
 	screen_center := i32(SCREEN_WIDTH / 2)
-	rl.DrawLine(screen_center, 0, screen_center, SCREEN_HEIGHT, rl.WHITE)
+	rl.DrawLine(screen_center, TIMER_BOX_HEIGHT, screen_center, SCREEN_HEIGHT, rl.WHITE)
+	rl.DrawLineEx({0, TIMER_BOX_HEIGHT}, {SCREEN_WIDTH, TIMER_BOX_HEIGHT}, 2, rl.WHITE)
 }
 
 game_draw_paddle :: proc(game: Game) {
@@ -79,12 +98,16 @@ game_draw_ball :: proc(game: Game) {
 
 
 game_draw_score :: proc(game: Game) {
-	score_left := strings.clone_to_cstring(fmt.tprint(game.score[0]))
-	rl.DrawText(score_left, SCREEN_WIDTH / 4, SCORE_POS_Y, SCORE_FONT_SIZE, rl.WHITE)
-
-	score_right := strings.clone_to_cstring(fmt.tprint(game.score[1]))
 	rl.DrawText(
-		score_right,
+		rl.TextFormat("%d", game.score[0]),
+		SCREEN_WIDTH / 4,
+		SCORE_POS_Y,
+		SCORE_FONT_SIZE,
+		rl.WHITE,
+	)
+
+	rl.DrawText(
+		rl.TextFormat("%d", game.score[1]),
 		SCREEN_WIDTH - (SCREEN_WIDTH / 4),
 		SCORE_POS_Y,
 		SCORE_FONT_SIZE,
@@ -92,20 +115,84 @@ game_draw_score :: proc(game: Game) {
 	)
 }
 
-game_draw :: proc(game: Game) {
+game_draw_menu :: proc(game: ^Game) {
+	rl.DrawText(
+		"PONG",
+		(SCREEN_WIDTH / 2) - 100,
+		(SCREEN_HEIGHT / 2) - 200,
+		MENU_TITLE_FONT_SIZE,
+		rl.WHITE,
+	)
+	button_w: f32 = 400
+	button_h: f32 = 100
+	button_x: f32 = (SCREEN_WIDTH / 2) - (button_w / 2)
+	button_y: f32 = (SCREEN_HEIGHT / 2) - (button_h / 2)
+	button_normal_color := rl.ColorToInt(rl.BLACK)
+	button_border_normal_color := rl.ColorToInt(rl.WHITE)
+	button_text_normal_color := rl.ColorToInt(rl.WHITE)
+	rl.GuiSetStyle(.DEFAULT, i32(rl.GuiDefaultProperty.TEXT_SIZE), 50)
+	rl.GuiSetStyle(.BUTTON, i32(rl.GuiControlProperty.BASE_COLOR_NORMAL), i32(button_normal_color))
+	rl.GuiSetStyle(
+		.BUTTON,
+		i32(rl.GuiControlProperty.TEXT_COLOR_NORMAL),
+		i32(button_text_normal_color),
+	)
+	rl.GuiSetStyle(
+		.BUTTON,
+		i32(rl.GuiControlProperty.BORDER_COLOR_NORMAL),
+		i32(button_border_normal_color),
+	)
+	if rl.GuiButton({button_x, button_y, button_w, button_h}, "Start Game") {
+		game.state = .START
+	}
+
+}
+
+
+game_draw_count_down :: proc(game: ^Game) {
+	rl.DrawText(
+		rl.TextFormat("%d", game.count_down_counter),
+		(SCREEN_WIDTH / 2) - 10,
+		(SCREEN_HEIGHT / 2) - 25,
+		50,
+		rl.WHITE,
+	)
+}
+game_draw_timer :: proc(game: ^Game) {
+	// rl.DrawRectangleLinesEx(
+	// 	{(SCREEN_WIDTH / 2) - (TIMER_BOX_WIDTH / 2), 0, TIMER_BOX_WIDTH, TIMER_BOX_HEIGHT},
+	// 	2,
+	// 	rl.WHITE,
+	// )
+
+	rl.DrawText("00:00", (SCREEN_WIDTH / 2) - SCORE_FONT_SIZE - 20, 0, SCORE_FONT_SIZE, rl.WHITE)
+}
+
+game_draw :: proc(game: ^Game) {
 	rl.BeginDrawing()
 	rl.ClearBackground(rl.BLACK)
-	game_draw_board(game)
-	game_draw_score(game)
-	game_draw_paddle(game)
-	game_draw_ball(game)
+	if game.state == .MENU {
+		game_draw_menu(game)
+
+	} else if game.state == .PLAYING || game.state == .START {
+		game_draw_board(game^)
+		game_draw_score(game^)
+		game_draw_paddle(game^)
+		game_draw_ball(game^)
+
+		if game.state == .START {
+			game_draw_count_down(game)
+		}
+
+		game_draw_timer(game)
+	}
 	rl.EndDrawing()
 }
 
 game_handle_input :: proc(game: ^Game, dt: f32) {
 	if rl.IsKeyDown(.UP) {
 		new_pos := game.paddle_right.pos.y - PADDLE_SPEED * dt
-		game.paddle_right.pos.y = max(0, new_pos)
+		game.paddle_right.pos.y = max(TIMER_BOX_HEIGHT, new_pos)
 	}
 
 	if rl.IsKeyDown(.DOWN) {
@@ -116,7 +203,7 @@ game_handle_input :: proc(game: ^Game, dt: f32) {
 
 	if rl.IsKeyDown(.W) {
 		new_pos := game.paddle_left.pos.y - PADDLE_SPEED * dt
-		game.paddle_left.pos.y = max(0, new_pos)
+		game.paddle_left.pos.y = max(TIMER_BOX_HEIGHT, new_pos)
 	}
 
 	if rl.IsKeyDown(.S) {
@@ -129,7 +216,7 @@ game_handle_input :: proc(game: ^Game, dt: f32) {
 game_handle_ball_update :: proc(game: ^Game, dt: f32) {
 	if game.ball.pos.y >= SCREEN_HEIGHT - game.ball.radius {
 		game.ball.direction_y = .BALL_UP
-	} else if game.ball.pos.y <= game.ball.radius {
+	} else if game.ball.pos.y <= TIMER_BOX_HEIGHT + game.ball.radius {
 		game.ball.direction_y = .BALL_DOWN
 	}
 
@@ -187,25 +274,47 @@ game_handle_ball_collision :: proc(game: ^Game) {
 game_draw_debug_panel :: proc(game: Game) {
 	ball_text := strings.clone_to_cstring(
 		fmt.tprintf("Ball Pos X: %.2f Y:%.2f", game.ball.pos.x, game.ball.pos.y),
+		context.temp_allocator,
 	)
 	rl.DrawText(ball_text, 10, 10, 30, rl.GREEN)
 }
 
 main :: proc() {
+	when ODIN_DEBUG {
+		track: mem.Tracking_Allocator
+		mem.tracking_allocator_init(&track, context.allocator)
+		context.allocator = mem.tracking_allocator(&track)
+
+		defer {
+			if len(track.allocation_map) > 0 {
+				fmt.eprintf("=== %v allocations not freed: ===\n", len(track.allocation_map))
+				for _, entry in track.allocation_map {
+					fmt.eprintf("- %v bytes @ %v\n", entry.size, entry.location)
+				}
+			}
+			if len(track.bad_free_array) > 0 {
+				fmt.eprintf("=== %v incorrect frees: ===\n", len(track.bad_free_array))
+				for entry in track.bad_free_array {
+					fmt.eprintf("- %p @ %v\n", entry.memory, entry.location)
+				}
+			}
+			mem.tracking_allocator_destroy(&track)
+		}
+	}
 	game: Game
 	game_init(&game)
 	rl.InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "Pong")
 	defer rl.CloseWindow()
 	rl.SetTargetFPS(60)
 
-
 	for !rl.WindowShouldClose() {
-		frame_time := rl.GetFrameTime()
-		game_handle_ball_update(&game, frame_time)
-		game_handle_ball_collision(&game)
-		game_handle_input(&game, frame_time)
-		game_draw(game)
-		game_draw_debug_panel(game)
+		if game.state == .PLAYING {
+			frame_time := rl.GetFrameTime()
+			game_handle_ball_update(&game, frame_time)
+			game_handle_ball_collision(&game)
+			game_handle_input(&game, frame_time)
+		}
+		game_draw(&game)
 	}
 
 }
