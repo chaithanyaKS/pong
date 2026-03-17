@@ -57,7 +57,8 @@ game_init :: proc(game: ^Game) {
 	game.state = .START
 	game.count_down_counter = 3
 	game.count_down_timer_duration = 4 // 3 sec
-	game.timer_duration = 5 * 60 // 5 mins
+	// game.timer_duration = 5 * 60 // 5 mins
+	game.timer_duration = 10
 }
 
 Ball :: struct {
@@ -166,8 +167,20 @@ game_draw_count_down :: proc(game: ^Game, frame_time: f32) {
 		rl.WHITE,
 	)
 }
-game_draw_timer :: proc(game: ^Game) {
-	rl.DrawText("00:00", (SCREEN_WIDTH / 2) - SCORE_FONT_SIZE - 20, 0, SCORE_FONT_SIZE, rl.WHITE)
+game_draw_timer :: proc(game: ^Game, frame_time: f32) {
+	if game.timer_duration > 0 {
+		game.timer_duration -= frame_time
+	}
+	duration := i32(game.timer_duration)
+	mins := duration / 60
+	secs := duration % 60
+	rl.DrawText(
+		rl.TextFormat("%2d:%2d", mins, secs),
+		(SCREEN_WIDTH / 2) - SCORE_FONT_SIZE - 20,
+		0,
+		SCORE_FONT_SIZE,
+		rl.WHITE,
+	)
 }
 
 game_draw :: proc(game: ^Game, frame_time: f32) {
@@ -185,7 +198,7 @@ game_draw :: proc(game: ^Game, frame_time: f32) {
 		if game.state == .START {
 			game_draw_count_down(game, frame_time)
 		} else {
-			game_draw_timer(game)
+			game_draw_timer(game, frame_time)
 		}
 
 	}
