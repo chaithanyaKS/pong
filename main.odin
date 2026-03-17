@@ -24,19 +24,20 @@ SCORE_POS_Y :: 10
 MENU_TITLE_FONT_SIZE :: 80
 
 Game :: struct {
-	paddle_left:        Paddle,
-	paddle_right:       Paddle,
-	ball:               Ball,
-	score:              [2]i32,
-	state:              enum {
+	paddle_left:               Paddle,
+	paddle_right:              Paddle,
+	ball:                      Ball,
+	score:                     [2]i32,
+	state:                     enum {
 		MENU,
 		START,
 		PLAYING,
 		COMPLETE,
 		RESET,
 	},
-	count_down_counter: i32,
-	current_time:       f32,
+	count_down_counter:        i32,
+	count_down_timer_duration: f32,
+	timer_duration:            f32,
 }
 
 game_init :: proc(game: ^Game) {
@@ -53,9 +54,10 @@ game_init :: proc(game: ^Game) {
 	game.score = {0, 0}
 	game.ball.direction_y = .BALL_DOWN
 	game.ball.direction_x = .BALL_RIGHT
-	game.state = .PLAYING
-	game.count_down_counter = 0
-	game.current_time = 0
+	game.state = .START
+	game.count_down_counter = 3
+	game.count_down_timer_duration = 4 // 3 sec
+	game.timer_duration = 5 * 60 // 5 mins
 }
 
 Ball :: struct {
@@ -148,27 +150,27 @@ game_draw_menu :: proc(game: ^Game) {
 
 }
 
-
-game_draw_count_down :: proc(game: ^Game) {
+game_draw_count_down :: proc(game: ^Game, frame_time: f32) {
+	if game.count_down_timer_duration > 0 {
+		game.count_down_timer_duration -= frame_time
+	} else {
+		game.state = .PLAYING
+	}
+	time_duration := i32(game.count_down_timer_duration)
+	secs := time_duration % 60
 	rl.DrawText(
-		rl.TextFormat("%d", game.count_down_counter),
-		(SCREEN_WIDTH / 2) - 10,
-		(SCREEN_HEIGHT / 2) - 25,
-		50,
+		rl.TextFormat("%d", secs),
+		(SCREEN_WIDTH / 2) - SCORE_FONT_SIZE + 25,
+		0,
+		SCORE_FONT_SIZE + 50,
 		rl.WHITE,
 	)
 }
 game_draw_timer :: proc(game: ^Game) {
-	// rl.DrawRectangleLinesEx(
-	// 	{(SCREEN_WIDTH / 2) - (TIMER_BOX_WIDTH / 2), 0, TIMER_BOX_WIDTH, TIMER_BOX_HEIGHT},
-	// 	2,
-	// 	rl.WHITE,
-	// )
-
 	rl.DrawText("00:00", (SCREEN_WIDTH / 2) - SCORE_FONT_SIZE - 20, 0, SCORE_FONT_SIZE, rl.WHITE)
 }
 
-game_draw :: proc(game: ^Game) {
+game_draw :: proc(game: ^Game, frame_time: f32) {
 	rl.BeginDrawing()
 	rl.ClearBackground(rl.BLACK)
 	if game.state == .MENU {
@@ -181,10 +183,11 @@ game_draw :: proc(game: ^Game) {
 		game_draw_ball(game^)
 
 		if game.state == .START {
-			game_draw_count_down(game)
+			game_draw_count_down(game, frame_time)
+		} else {
+			game_draw_timer(game)
 		}
 
-		game_draw_timer(game)
 	}
 	rl.EndDrawing()
 }
@@ -308,13 +311,13 @@ main :: proc() {
 	rl.SetTargetFPS(60)
 
 	for !rl.WindowShouldClose() {
+		frame_time := rl.GetFrameTime()
 		if game.state == .PLAYING {
-			frame_time := rl.GetFrameTime()
 			game_handle_ball_update(&game, frame_time)
 			game_handle_ball_collision(&game)
 			game_handle_input(&game, frame_time)
 		}
-		game_draw(&game)
+		game_draw(&game, frame_time)
 	}
 
 }
