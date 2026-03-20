@@ -32,7 +32,7 @@ Game :: struct {
 		MENU,
 		START,
 		PLAYING,
-		COMPLETE,
+		FINISH,
 		RESET,
 	},
 	count_down_counter:        i32,
@@ -51,7 +51,7 @@ game_init :: proc(game: ^Game) {
 	game.ball.radius = BALL_RADIUS
 	ball_reset(&game.ball)
 
-	game.score = {0, 0}
+	game.score = {1, 0}
 	game.ball.direction_y = .BALL_DOWN
 	game.ball.direction_x = .BALL_RIGHT
 	game.state = .START
@@ -170,6 +170,8 @@ game_draw_count_down :: proc(game: ^Game, frame_time: f32) {
 game_draw_timer :: proc(game: ^Game, frame_time: f32) {
 	if game.timer_duration > 0 {
 		game.timer_duration -= frame_time
+	} else {
+		game.state = .FINISH
 	}
 	duration := i32(game.timer_duration)
 	mins := duration / 60
@@ -201,6 +203,18 @@ game_draw :: proc(game: ^Game, frame_time: f32) {
 			game_draw_timer(game, frame_time)
 		}
 
+	} else if game.state == .FINISH {
+		str: cstring
+		if game.score[0] > game.score[1] {
+			str = rl.TextFormat("Player 1 Wins")
+		} else if game.score[1] > game.score[0] {
+			str = rl.TextFormat("Player 2 Wins")
+		} else {
+			str = rl.TextFormat("Draw")
+		}
+		x := (rl.GetScreenWidth() / 2) - i32((len(str) / 2) * 25)
+		y := (rl.GetScreenHeight() / 2) - 50
+		rl.DrawText(str, x, y, 50, rl.WHITE)
 	}
 	rl.EndDrawing()
 }
@@ -225,6 +239,10 @@ game_handle_input :: proc(game: ^Game, dt: f32) {
 	if rl.IsKeyDown(.S) {
 		new_pos := game.paddle_left.pos.y + PADDLE_SPEED * dt
 		game.paddle_left.pos.y = min(SCREEN_HEIGHT - game.paddle_left.dimension[1], new_pos)
+	}
+
+	if game.state == .FINISH && rl.IsKeyPressed(.R) {
+		game_init(game)
 	}
 }
 
@@ -328,8 +346,8 @@ main :: proc() {
 		if game.state == .PLAYING {
 			game_handle_ball_update(&game, frame_time)
 			game_handle_ball_collision(&game)
-			game_handle_input(&game, frame_time)
 		}
+		game_handle_input(&game, frame_time)
 		game_draw(&game, frame_time)
 	}
 
